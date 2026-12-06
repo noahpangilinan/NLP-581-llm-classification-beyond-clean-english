@@ -210,16 +210,17 @@
 
 <script>
 (() => {
-  // Cards for the three models. Set `url` for the two tiny models to where they live.
+  // Cards for the three models. The tiny models ship in the harness zip (site/downloads/).
+  const ZIP = "downloads/NLP581-harness.zip";
   const MODELS = [
-    { tag: "Large", title: "3–4B instruct LLMs", url: null, linkText: "Run below",
-      body: "Qwen3-4B, Llama-3.2-3B and Gemma 4 E4B, scored on label log-probabilities. They run on a Colab GPU, and this page talks to them through the server URL." },
-    { tag: "Tiny", title: "Tiny pretrained model", url: null, linkText: "Open",
-      body: "A small pretrained model used zero-shot as a baseline." },
-    { tag: "Tiny", title: "Tiny fine-tunable model", url: null, linkText: "Open",
-      body: "A small model fine-tuned on TweetEval." },
+    { tag: "Large", title: "3–4B instruct LLMs", url: null, linkText: "",
+      body: "Qwen3-4B, Llama-3.2-3B and Gemma 4 E4B, prompted zero-shot and scored on label log-probabilities. The Colab notebook loads one on a free GPU in a few minutes and labels any text you type. Its last cell connects it to this page." },
+    { tag: "Tiny", title: "Tiny pretrained model", url: ZIP, linkText: "Download the harness (65 MB)",
+      body: "Qwen2.5-0.5B-Instruct with the LoRA adapters we trained on TweetEval (sentiment 0.72 macro recall, offensive 0.82 macro F1). Runs on a laptop CPU: python scripts/cpu_quickstart.py" },
+    { tag: "Tiny", title: "Tiny fine-tunable model", url: ZIP, linkText: "Download the harness (65 MB)",
+      body: "The same 0.5B model, fine-tuned with LoRA on your own CPU, then compared with zero-shot on clean and typo tweets: python scripts/cpu_quickstart.py --mode finetune" },
   ];
-  const COLAB_URL = "https://colab.research.google.com/github/noahpangilinan/NLP-581-llm-classification-beyond-clean-english/blob/main/colab/large_model_server.ipynb";
+  const COLAB_URL = "https://colab.research.google.com/github/noahpangilinan/NLP-581-llm-classification-beyond-clean-english/blob/main/colab/large_model_predict.ipynb";
   const STORE = "smdw-api-url";
 
   const $ = (id) => document.getElementById(id);
@@ -231,7 +232,7 @@
   $("cards").innerHTML = MODELS.map((m, i) => {
     const link = i === 0
       ? `<a href="${COLAB_URL}" target="_blank" rel="noopener">Open the Colab notebook</a>`
-      : m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.linkText)}</a>` : "";
+      : m.url ? `<a href="${esc(m.url)}" download>${esc(m.linkText)}</a>` : "";
     return `<div class="card"><span class="tag">${esc(m.tag)}</span><h3>${esc(m.title)}</h3><p>${esc(m.body)}</p>${link}</div>`;
   }).join("");
 

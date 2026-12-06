@@ -66,15 +66,17 @@ python demo.py --model qwen --task sentiment [--adapter PATH] [--all-models] [--
 
 ## Website + Colab
 
-The site (**https://nlp581-same-meaning.netlify.app**, source in `site/`) is static. The large models run on a Colab GPU:
+The site (**https://nlp581-same-meaning.netlify.app**, source in `site/`) is static. It links to:
 
-1. Open `colab/large_model_server.ipynb` in Colab with a T4 GPU runtime. For Llama, add an `HF_TOKEN` secret.
-2. Choose **Run all**. The last setup cell prints a link like `https://nlp581-same-meaning.netlify.app/?api=https://….trycloudflare.com`.
-3. Open that link. The page connects to the notebook's `serve.py` API (`/api/info`, `/api/sample`, `/api/predict`).
+- **Large models:** `colab/large_model_predict.ipynb`. On a T4 runtime, **Run all** loads Qwen3-4B (or Llama / Gemma)
+  in a few minutes, and the **Classify a tweet** cell labels any text for sentiment and offensive, zero-shot.
+  No training. The optional last cell starts `serve.py`'s API next to the loaded model and opens a Cloudflare
+  tunnel, so the site's playground can compare predictions before and after typos.
+- **Tiny models:** `site/downloads/NLP581-harness.zip`, the CPU harness with Qwen2.5-0.5B, the pretrained LoRA
+  adapters (`scripts/cpu_quickstart.py`) and CPU fine-tuning (`--mode finetune`).
 
-`serve.py` reuses `app.py`'s classifier loading and the harness perturbations and few-shot sampling.
-`python serve.py --stub` runs it without a GPU, for UI work. The site redeploys with `netlify deploy --prod`
-(`netlify.toml` publishes `site/`).
+`python serve.py --stub` runs the API without a GPU, for UI work. The site redeploys with
+`netlify deploy --prod` (`netlify.toml` publishes `site/`).
 
 ## Layout
 

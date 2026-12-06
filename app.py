@@ -17,7 +17,10 @@ import html
 import random
 import re
 
-import gradio as gr
+try:
+    import gradio as gr
+except ImportError:  # serve.py imports this module without needing the UI
+    gr = None
 
 from harness.config import load_models, load_tasks
 from harness.perturb.typo import typo
@@ -30,7 +33,7 @@ PERTURBATIONS = {
 }
 DIALECT_LABELS = {"aave": "AAVE", "indian_english": "Indian English", "singlish": "Singlish"}
 
-GRADIO_MAJOR = int(gr.__version__.split(".")[0])
+GRADIO_MAJOR = int(gr.__version__.split(".")[0]) if gr else 0
 
 # ---------------------------------------------------------------- classifiers
 

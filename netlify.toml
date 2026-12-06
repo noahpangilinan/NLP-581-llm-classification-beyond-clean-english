@@ -1,0 +1,5 @@
+# Static site only. The large models run in Colab (colab/large_model_server.ipynb),
+# and the page calls that server directly at the URL the notebook prints.
+[build]
+  publish = "site"
+  command = ""

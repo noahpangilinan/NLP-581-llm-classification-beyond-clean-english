@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Same Meaning, Different Words</title>
+<meta name="description" content="NLP 581: how LLM classifiers hold up under typos, dialects and code-switching. Type a sentence, damage it, and compare the model's answers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bitter:wght@400;600&family=Fira+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1E2A38; --paper: #F4F6F8; --card: #FFFFFF; --rule: #D3D9E0; --muted: #5E6B7A;
+    --blue: #2B5C8F; --blue-hover: #234C77; --red: #B5382F; --ok: #2E7D4F; --focus: rgba(43,92,143,.25);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ink: #E4E9EF; --paper: #141A21; --card: #1B232C; --rule: #2E3A47; --muted: #9AA7B5;
+      --blue: #6FA0D6; --blue-hover: #8AB4E2; --red: #E07A70; --ok: #6CC294; --focus: rgba(111,160,214,.3);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ink: #E4E9EF; --paper: #141A21; --card: #1B232C; --rule: #2E3A47; --muted: #9AA7B5;
+    --blue: #6FA0D6; --blue-hover: #8AB4E2; --red: #E07A70; --ok: #6CC294; --focus: rgba(111,160,214,.3);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+         font: 16px/1.55 'Fira Sans', ui-sans-serif, system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 2.5rem 16px 4rem; }
+  h1 { font-family: 'Bitter', Georgia, serif; font-weight: 600; font-size: 2.1rem; line-height: 1.15; margin: 0 0 .6rem; }
+  h2 { font-family: 'Bitter', Georgia, serif; font-weight: 600; font-size: 1.25rem; margin: 0 0 .8rem; }
+  .lede { max-width: 56ch; font-size: 1.02rem; color: var(--muted); margin: 0; }
+  hr.rule { border: 0; border-top: 1px solid var(--rule); margin: 1.8rem 0 1.4rem; }
+  label, .label { display: block; font-size: .92rem; font-weight: 500; margin: 0 0 .35rem; }
+  .hint { font-size: .88rem; color: var(--muted); margin: .3rem 0 0; }
+  input[type=text], input[type=url], input[type=number], select, textarea {
+    width: 100%; font: inherit; color: var(--ink); background: var(--card);
+    border: 1px solid var(--rule); border-radius: 3px; padding: .55rem .7rem; }
+  input:focus, select:focus, textarea:focus, button:focus-visible { outline: none; border-color: var(--blue); box-shadow: 0 0 0 2px var(--focus); }
+  textarea { font-family: 'Bitter', Georgia, serif; font-size: 1.12rem; line-height: 1.55; min-height: 6rem; resize: vertical; }
+  button { font: inherit; cursor: pointer; border-radius: 3px; padding: .6rem 1.1rem; border: 1px solid #9AA6B4;
+           background: transparent; color: var(--ink); }
+  button:hover:not(:disabled) { background: color-mix(in srgb, var(--blue) 10%, transparent); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 500; }
+  button.primary:hover:not(:disabled) { background: var(--blue-hover); }
+  :root[data-theme="dark"] button.primary { color: #0E141A; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.primary { color: #0E141A; } }
+  button:disabled { opacity: .5; cursor: default; }
+  .field { margin-bottom: 1rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .9rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .4rem; }
+
+  /* connection */
+  .conn { display: flex; gap: .5rem; }
+  .conn input { flex: 1; min-width: 0; }
+  .status { display: flex; align-items: baseline; gap: .5rem; font-size: .92rem; margin-top: .5rem; color: var(--muted); }
+  .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--rule); flex: none; transform: translateY(1px); }
+  .dot.on { background: var(--ok); } .dot.off { background: var(--red); } .dot.wait { background: #C9A227; }
+
+  /* segmented choice */
+  .seg { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .seg label { margin: 0; font-weight: 400; border: 1px solid var(--rule); background: var(--card); border-radius: 3px;
+               padding: .45rem .8rem; cursor: pointer; font-size: .95rem; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg input:checked + span { color: #fff; }
+  .seg label:has(input:checked) { background: var(--blue); border-color: var(--blue); color: #fff; }
+  :root[data-theme="dark"] .seg label:has(input:checked) { color: #0E141A; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .seg label:has(input:checked) { color: #0E141A; } }
+  .seg label:has(input:disabled) { opacity: .45; cursor: not-allowed; }
+  input[type=range] { width: 100%; accent-color: var(--blue); }
+
+  details.adv { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin: 1rem 0; padding: .6rem 0; }
+  details.adv summary { cursor: pointer; font-weight: 500; }
+  details.adv[open] summary { margin-bottom: .8rem; }
+
+  #gold { color: var(--muted); font-size: .92rem; margin: .4rem 0 0; min-height: 1.2em; }
+
+  /* results */
+  .empty { color: var(--muted); margin: 0; }
+  .error { color: var(--red); margin: 0; }
+  .verdict { font-family: 'Bitter', Georgia, serif; font-size: 1.45rem; line-height: 1.4; margin: 0 0 1.4rem; max-width: 34ch; }
+  .verdict b { font-weight: 600; }
+  .verdict.flip b:last-of-type { color: var(--red); }
+  .meta { font-size: .88rem; color: var(--muted); margin: -.8rem 0 1.2rem; }
+  .proof .row, .bars .row { display: grid; grid-template-columns: 8.5rem 1fr; gap: 1rem; padding: .5rem 0; border-top: 1px solid var(--rule); }
+  .who { display: flex; align-items: baseline; gap: .5rem; font-size: .92rem; color: var(--muted); }
+  .proof p { font-family: 'Bitter', Georgia, serif; font-size: 1.06rem; line-height: 1.6; margin: 0; overflow-wrap: anywhere; }
+  .sw { width: .7rem; height: .7rem; border-radius: 1px; flex: none; transform: translateY(1px); }
+  .sw.blue, .bar.blue { background: var(--blue); } .sw.red, .bar.red { background: var(--red); }
+  ins { text-decoration: underline wavy var(--red) 1.5px; text-underline-offset: 5px; }
+  del { color: var(--muted); text-decoration: line-through var(--red); }
+  .count { font-size: .88rem; color: var(--muted); margin: .5rem 0 0; padding-top: .5rem; border-top: 1px solid var(--rule); }
+  .bars { margin-top: 1.5rem; }
+  .bars .row { align-items: center; padding: .7rem 0; }
+  .pair { display: grid; gap: .3rem; }
+  .line { display: grid; grid-template-columns: 1fr 3rem; align-items: center; gap: .6rem; }
+  .bar { display: block; height: .55rem; border-radius: 1px; min-width: 2px; }
+  .num { font-size: .9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .line.top .num { color: var(--ink); font-weight: 500; }
+  details.demos { margin-top: 1rem; font-size: .92rem; }
+  details.demos summary { cursor: pointer; color: var(--muted); }
+  details.demos li { margin: .3rem 0; }
+
+  /* model cards */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .9rem; }
+  .card { background: var(--card); border: 1px solid var(--rule); border-radius: 4px; padding: 1rem; display: flex; flex-direction: column; gap: .4rem; }
+  .card h3 { font-family: 'Bitter', Georgia, serif; font-size: 1.05rem; margin: 0; }
+  .card p { margin: 0; font-size: .92rem; color: var(--muted); flex: 1; }
+  .card a { color: var(--blue); font-weight: 500; font-size: .95rem; }
+  .tag { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  code { font-size: .9em; background: color-mix(in srgb, var(--rule) 50%, transparent); padding: .05rem .3rem; border-radius: 3px; }
+
+  @media (max-width: 520px) {
+    h1 { font-size: 1.7rem; }
+    .proof .row, .bars .row { grid-template-columns: 1fr; gap: .25rem; }
+    .verdict { font-size: 1.25rem; }
+    .conn { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Same meaning, different words</h1>
+  <p class="lede">Type a sentence, damage it the way real people do, and check whether the model still gives the
+    same answer. NLP 581 course project on how LLM classifiers hold up under typos, dialects and code-switching.</p>
+
+  <hr class="rule">
+
+  <section aria-labelledby="models-h">
+    <h2 id="models-h">The models</h2>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <hr class="rule">
+
+  <section aria-labelledby="server-h">
+    <h2 id="server-h">Large model server</h2>
+    <label for="api">Colab server URL</label>
+    <div class="conn">
+      <input type="url" id="api" placeholder="https://something.trycloudflare.com" autocomplete="off" spellcheck="false">
+      <button type="button" id="connect">Connect</button>
+    </div>
+    <div class="status" id="status"><span class="dot"></span><span>Not connected. Run the Colab notebook and paste the URL it prints.</span></div>
+  </section>
+
+  <hr class="rule">
+
+  <section aria-labelledby="try-h">
+    <h2 id="try-h">Try it</h2>
+    <div class="field">
+      <label for="text">Sentence</label>
+      <textarea id="text" placeholder="I absolutely loved this movie, the acting was fantastic"></textarea>
+      <p id="gold"></p>
+    </div>
+
+    <div class="field">
+      <span class="label" id="kind-l">How to change it</span>
+      <div class="seg" role="radiogroup" aria-labelledby="kind-l" id="kind">
+        <label><input type="radio" name="kind" value="none"><span>No change</span></label>
+        <label><input type="radio" name="kind" value="typo" checked><span>Random typos</span></label>
+        <label><input type="radio" name="kind" value="natural_typo"><span>Real misspellings</span></label>
+        <label><input type="radio" name="kind" value="dialect"><span>Dialect</span></label>
+      </div>
+      <p class="hint">Random typos swap, drop, add or transpose letters near each other on a keyboard.
+        Real misspellings replace words with mistakes people actually make.</p>
+    </div>
+
+    <div class="field" id="severity-f">
+      <label for="severity">Words to change: <span id="severity-v">20</span>%</label>
+      <input type="range" id="severity" min="0" max="50" step="5" value="20">
+    </div>
+    <div class="field" id="dialect-f" hidden>
+      <label for="dialect">Dialect</label>
+      <select id="dialect">
+        <option value="aave">AAVE</option>
+        <option value="indian_english">Indian English</option>
+        <option value="singlish">Singlish</option>
+      </select>
+    </div>
+
+    <details class="adv">
+      <summary>Model and task</summary>
+      <div class="grid">
+        <div><label for="task">Task</label>
+          <select id="task"><option value="sentiment">sentiment</option><option value="offensive">offensive</option></select></div>
+        <div><label for="model">Model</label>
+          <select id="model">
+            <option value="qwen">qwen (Qwen3-4B-Instruct)</option>
+            <option value="llama">llama (Llama-3.2-3B-Instruct)</option>
+            <option value="gemma">gemma (Gemma 4 E4B-it)</option>
+          </select></div>
+        <div><label for="regime">Prompting</label>
+          <select id="regime"><option value="0">Zero-shot</option><option value="4">4-shot</option><option value="8">8-shot</option></select></div>
+        <div><label for="seed">Seed</label><input type="number" id="seed" value="13"></div>
+      </div>
+      <p class="hint">Switching models loads a new one on the Colab GPU. The first request after a switch can take a few minutes.</p>
+    </details>
+
+    <div class="actions">
+      <button type="button" class="primary" id="run">Compare predictions</button>
+      <button type="button" id="sample">Load a random tweet</button>
+    </div>
+  </section>
+
+  <hr class="rule">
+  <section id="result" aria-live="polite">
+    <p class="empty">Enter a sentence and choose Compare predictions to see the result here.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  // Cards for the three models. Set `url` for the two tiny models to where they live.
+  const MODELS = [
+    { tag: "Large", title: "3–4B instruct LLMs", url: null, linkText: "Run below",
+      body: "Qwen3-4B, Llama-3.2-3B and Gemma 4 E4B, scored on label log-probabilities. They run on a Colab GPU, and this page talks to them through the server URL." },
+    { tag: "Tiny", title: "Tiny pretrained model", url: null, linkText: "Open",
+      body: "A small pretrained model used zero-shot as a baseline." },
+    { tag: "Tiny", title: "Tiny fine-tunable model", url: null, linkText: "Open",
+      body: "A small model fine-tuned on TweetEval." },
+  ];
+  const COLAB_URL = "https://colab.research.google.com/github/noahpangilinan/NLP-581-llm-classification-beyond-clean-english/blob/main/colab/large_model_server.ipynb";
+  const STORE = "smdw-api-url";
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const pctf = (x) => Math.round(x * 100) + "%";
+  let api = null, info = null;
+
+  // ------------------------------------------------------------ cards
+  $("cards").innerHTML = MODELS.map((m, i) => {
+    const link = i === 0
+      ? `<a href="${COLAB_URL}" target="_blank" rel="noopener">Open the Colab notebook</a>`
+      : m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.linkText)}</a>` : "";
+    return `<div class="card"><span class="tag">${esc(m.tag)}</span><h3>${esc(m.title)}</h3><p>${esc(m.body)}</p>${link}</div>`;
+  }).join("");
+
+  // ------------------------------------------------------------ connection
+  function setStatus(state, msg) {
+    $("status").innerHTML = `<span class="dot ${state}"></span><span>${msg}</span>`;
+  }
+
+  function normalize(u) {
+    u = (u || "").trim().replace(/\/+$/, "");
+    if (u && !/^https?:\/\//i.test(u)) u = "https://" + u;
+    return u;
+  }
+
+  async function call(path, opts = {}) {
+    if (!api) throw new Error("Connect to the Colab server first.");
+    let res;
+    try {
+      res = await fetch(api + path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
+    } catch {
+      throw new Error("Could not reach the server. Is the Colab notebook still running?");
+    }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || `Server error (HTTP ${res.status})`);
+    return body;
+  }
+
+  function applyInfo() {
+    const p = info.perturbations || {};
+    document.querySelectorAll('#kind input').forEach((el) => {
+      el.disabled = p[el.value] === false;
+      el.closest("label").title = el.disabled ? "Not set up on this server (see the Colab notebook)" : "";
+      if (el.disabled && el.checked) document.querySelector('#kind input[value="typo"]').checked = true;
+    });
+    if (info.loaded) $("model").value = info.loaded.model;
+    toggleFields();
+    const bits = [info.stub ? "stub mode (no real model)" : (info.gpu || "no GPU")];
+    if (info.loaded) bits.push(`${info.loaded.model} loaded`);
+    if (info.loading) bits.push(`loading ${info.loading}…`);
+    setStatus("on", `Connected · ${esc(bits.join(" · "))}`);
+  }
+
+  async function connect(url) {
+    url = normalize(url);
+    if (!url) { setStatus("", "Paste the URL the Colab notebook prints."); return; }
+    api = url; $("api").value = url;
+    setStatus("wait", "Connecting…");
+    try {
+      info = await call("/api/info");
+      try { localStorage.setItem(STORE, url); } catch {}
+      applyInfo();
+    } catch (e) {
+      info = null;
+      setStatus("off", esc(e.message));
+    }
+  }
+
+  $("connect").addEventListener("click", () => connect($("api").value));
+  $("api").addEventListener("keydown", (e) => { if (e.key === "Enter") connect($("api").value); });
+
+  // ------------------------------------------------------------ form
+  function kind() { return document.querySelector('#kind input:checked').value; }
+  function toggleFields() {
+    const k = kind();
+    $("severity-f").hidden = !(k === "typo" || k === "natural_typo");
+    $("dialect-f").hidden = k !== "dialect";
+  }
+  $("kind").addEventListener("change", toggleFields);
+  $("severity").addEventListener("input", () => { $("severity-v").textContent = $("severity").value; });
+  $("task").addEventListener("change", () => { $("gold").textContent = ""; });
+  $("text").addEventListener("input", () => { $("gold").textContent = ""; });
+
+  $("sample").addEventListener("click", async () => {
+    $("sample").disabled = true;
+    try {
+      const s = await call(`/api/sample?task=${encodeURIComponent($("task").value)}`);
+      $("text").value = s.text;
+      $("gold").textContent = `Gold label for this tweet: ${s.label.replace(/_/g, " ")}`;
+    } catch (e) {
+      $("gold").textContent = e.message;
+    } finally { $("sample").disabled = false; }
+  });
+
+  // ------------------------------------------------------------ rendering
+  const TOKEN = /\s+|[\p{L}\p{N}_]+|[^\p{L}\p{N}_\s]/gu;
+  function diff(a, b) {
+    const A = a.match(TOKEN) || [], B = b.match(TOKEN) || [];
+    const n = A.length, m = B.length;
+    const L = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+      L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const ops = []; let i = 0, j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && A[i] === B[j]) { ops.push(["=", A[i], B[j]]); i++; j++; }
+      else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) { ops.push(["+", "", B[j]]); j++; }
+      else { ops.push(["-", A[i], ""]); i++; }
+    }
+    // Merge runs of changes into single edits (a change = deletions + insertions between equal tokens).
+    const left = [], right = []; let edits = 0, old = "", neu = "";
+    const flush = () => {
+      if (!old && !neu) return;
+      if (old.trim() || neu.trim()) edits++;
+      if (old) left.push(old.trim() ? `<del>${esc(old)}</del>` : esc(old));
+      if (neu) right.push(neu.trim() ? `<ins title="was: ${esc(old.trim())}">${esc(neu)}</ins>` : esc(neu));
+      old = neu = "";
+    };
+    for (const [op, x, y] of ops) {
+      if (op === "=") { flush(); left.push(esc(x)); right.push(esc(y)); }
+      else { old += x; neu += y; }
+    }
+    flush();
+    return { left: left.join(""), right: right.join(""), edits };
+  }
+
+  const nice = (l) => l.replace(/_/g, " ");
+
+  function render(r) {
+    const d = diff(r.text, r.perturbed_text);
+    const c = r.clean.label, p = r.perturbed.label;
+    const cp = r.clean.probs[c], pp = r.perturbed.probs[p];
+    let verdict, cls;
+    if (!d.edits) { cls = "same"; verdict = `Nothing was changed, so both versions are the same. The model says <b>${esc(nice(c))}</b> (${pctf(cp)}).`; }
+    else if (c !== p) { cls = "flip"; verdict = `The model changed its answer, from <b>${esc(nice(c))}</b> (${pctf(cp)}) to <b>${esc(nice(p))}</b> (${pctf(pp)}).`; }
+    else { cls = "hold"; verdict = `The model kept its answer: <b>${esc(nice(c))}</b>, at ${pctf(cp)} before and ${pctf(r.perturbed.probs[c])} after.`; }
+    const count = d.edits ? `${d.edits} edit${d.edits === 1 ? "" : "s"}. Hover an underlined word to see the original.` : "No words were changed.";
+    const bars = r.labels.map((l) => {
+      const lines = [["blue", r.clean], ["red", r.perturbed]].map(([tone, pred]) => {
+        const v = pred.probs[l];
+        return `<div class="line${pred.label === l ? " top" : ""}"><span class="bar ${tone}" style="width:${(v * 100).toFixed(1)}%"></span><span class="num">${v.toFixed(2)}</span></div>`;
+      }).join("");
+      return `<div class="row"><span class="name">${esc(nice(l))}</span><div class="pair">${lines}</div></div>`;
+    }).join("");
+    const demos = r.demos && r.demos.length
+      ? `<details class="demos"><summary>The ${r.demos.length} examples shown to the model</summary><ol>${r.demos.map((x) => `<li>${esc(x.text)} <span class="hint">(${esc(nice(x.label))})</span></li>`).join("")}</ol></details>`
+      : "";
+    $("result").innerHTML =
+      `<p class="verdict ${cls}">${verdict}</p>` +
+      `<p class="meta">${esc(r.hf_id)} · ${esc(r.regime === "zeroshot" ? "zero-shot" : r.regime)} · ${r.seconds}s</p>` +
+      `<div class="proof">` +
+        `<div class="row"><span class="who"><i class="sw blue"></i>Original</span><p>${d.left}</p></div>` +
+        `<div class="row"><span class="who"><i class="sw red"></i>After changes</span><p>${d.right}</p></div>` +
+        `<p class="count">${count}</p></div>` +
+      `<div class="bars">${bars}</div>` + demos;
+  }
+
+  async function run() {
+    const text = $("text").value.trim();
+    if (!text) { $("text").focus(); $("result").innerHTML = `<p class="error">Enter a sentence first, or load a random tweet.</p>`; return; }
+    const k = Number($("regime").value);
+    const body = {
+      text, task: $("task").value, model: $("model").value,
+      regime: k ? "fewshot" : "zeroshot", k: k || 4,
+      perturbation: kind(), severity: Number($("severity").value) / 100,
+      dialect: $("dialect").value, seed: Number($("seed").value) || 0,
+    };
+    const switching = info && !info.stub && (!info.loaded || info.loaded.model !== body.model);
+    $("run").disabled = true;
+    $("result").innerHTML = `<p class="empty">${switching ? `Loading ${esc(body.model)} on the GPU. This can take a few minutes the first time…` : "Asking the model…"}</p>`;
+    try {
+      const r = await call("/api/predict", { method: "POST", body: JSON.stringify(body) });
+      render(r);
+      if (info && !info.stub) { info.loaded = { model: r.model, hf_id: r.hf_id }; applyInfo(); }
+    } catch (e) {
+      $("result").innerHTML = `<p class="error">${esc(e.message)}</p>`;
+    } finally { $("run").disabled = false; }
+  }
+  $("run").addEventListener("click", run);
+  $("text").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); });
+
+  // ------------------------------------------------------------ start
+  const fromQuery = new URLSearchParams(location.search).get("api");
+  let saved = null; try { saved = localStorage.getItem(STORE); } catch {}
+  toggleFields();
+  if (fromQuery || saved) connect(fromQuery || saved);
+})();
+</script>
+</body>
+</html>
